@@ -311,6 +311,7 @@ let audioRequest = 0;
 let lastAudioTrigger = null;
 let shareId = 'page';
 let shareRevision = 0;
+const audienceAudio = window.OnchainfinityAnalytics?.attachMedia($('#audio'));
 
 function getShareData(id) {
   const feature = features.find((item) => item.id === id);
@@ -366,10 +367,12 @@ function openShare(id, trigger) {
 
 async function copyShareLink() {
   const revision = shareRevision;
+  const work = shareId === 'page' ? 'portfolio' : shareId;
   const data = getShareData(shareId);
   $('#share-copy').disabled = true;
   try {
     await navigator.clipboard.writeText(data.url);
+    window.OnchainfinityAnalytics?.track('share', { work_id: work, interaction_target: 'copy' });
     if (revision === shareRevision) $('#share-status').textContent = t('share.copied');
   } catch {
     if (revision === shareRevision) {
@@ -384,9 +387,11 @@ async function copyShareLink() {
 
 async function shareNatively() {
   const revision = shareRevision;
+  const work = shareId === 'page' ? 'portfolio' : shareId;
   $('#share-native').disabled = true;
   try {
     await navigator.share(getShareData(shareId));
+    window.OnchainfinityAnalytics?.track('share', { work_id: work, interaction_target: 'native' });
     if (revision === shareRevision) $('#share-dialog').close();
   } catch (error) {
     if (revision === shareRevision && error.name !== 'AbortError') $('#share-status').textContent = t('share.error');
@@ -495,6 +500,8 @@ function updateBookStatus() {
   $('#book-status').textContent = failed ? t('book.error') : loading ? t('book.loading') : '';
   $('#book-retry').hidden = !failed;
   $('#book-pages').setAttribute('aria-busy', String(loading));
+  const pages = !failed && !loading && $('#book-dialog').open ? images.map(image => Number(image.dataset.page)) : [];
+  window.OnchainfinityAnalytics?.bookPages('prompt-baudelaire', bookPageCount, pages, () => $('#book-dialog').open && !document.hidden);
 }
 
 function updateBook() {
@@ -603,6 +610,9 @@ $('#share-copy').addEventListener('click', copyShareLink);
 $('#share-native').addEventListener('click', shareNatively);
 $('#share-url').addEventListener('click', (event) => event.target.select());
 $('#share-dialog').addEventListener('close', () => { shareRevision += 1; });
+document.querySelectorAll('[data-share-network]').forEach(link => link.addEventListener('click', () => {
+  window.OnchainfinityAnalytics?.track('share_intent', { work_id: shareId === 'page' ? 'portfolio' : shareId, interaction_target: link.dataset.shareNetwork });
+}));
 
 $('#language').addEventListener('change', (event) => setLanguage(event.target.value, 'push'));
 document.querySelectorAll('[data-language]').forEach((link) => link.addEventListener('click', (event) => {
@@ -660,6 +670,7 @@ async function playExcerpt(feature, button) {
     audio.src = assetUrl(feature.audio.file);
     audio.load();
   }
+  audienceAudio?.arm({ work_id: feature.id, media_id: feature.audio.file.replace(/\.mp3$/, ''), media_kind: 'excerpt' });
   updateAudioText();
   scheduleRotation();
   try { await audio.play(); } catch (error) {
@@ -701,7 +712,14 @@ document.querySelectorAll('[data-image]').forEach((button) => button.addEventLis
   $('#art-dialog').dataset.caption = button.dataset.caption;
   openDialog($('#art-dialog'), button);
 }));
-document.querySelectorAll('#open-book, [data-open-book]').forEach((button) => button.addEventListener('click', () => { openDialog($('#book-dialog'), button); updateBook(); }));
+document.querySelectorAll('#open-book, [data-open-book]').forEach((button) => button.addEventListener('click', () => {
+  openDialog($('#book-dialog'), button);
+  window.OnchainfinityAnalytics?.track('book_open', { work_id: 'prompt-baudelaire' });
+  updateBook();
+}));
+$('#book-dialog').dataset.workId = 'prompt-baudelaire';
+$('#book-dialog').addEventListener('close', () => window.OnchainfinityAnalytics?.bookPages('prompt-baudelaire', bookPageCount, []));
+document.addEventListener('visibilitychange', () => { if ($('#book-dialog').open) updateBookStatus(); });
 $('#book-prev').addEventListener('click', () => { if (bookSpread > 0) goToBookPage(bookSpreads[bookSpread - 1][0]); });
 $('#book-next').addEventListener('click', () => { if (bookSpread < bookSpreads.length - 1) goToBookPage(bookSpreads[bookSpread + 1][0]); });
 $('#book-page-number').addEventListener('change', event => goToBookPage(event.target.value));
