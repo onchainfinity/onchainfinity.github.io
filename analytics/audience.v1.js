@@ -74,14 +74,17 @@
     command('consent', 'default', { ...adConsent, analytics_storage: 'granted' });
     command('set', 'ads_data_redaction', true);
     command('set', 'url_passthrough', false);
-    command('js', new Date());
-    command('config', ID, {
+    const settings = {
       send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
       cookie_prefix: 'ocf', cookie_domain: location.hostname, cookie_expires: 2592000,
       cookie_update: false, cookie_flags: 'SameSite=Lax;Secure',
       linker: { domains: [], accept_incoming: false, decorate_forms: false },
       page_referrer: referrer(), ...pageContext(), ...campaign()
-    });
+    };
+    // Unified Google tags may initialize before config; establish privacy defaults globally first.
+    command('set', settings);
+    command('js', new Date());
+    command('config', ID, settings);
     const tag = document.createElement('script');
     tag.async = true;
     tag.src = `https://www.googletagmanager.com/gtag/js?id=${ID}&l=ocfDataLayer`;
@@ -292,7 +295,7 @@
   });
   window.addEventListener('pageshow', event => { if (event.persisted) { choice = storage.get(preferenceKey); internal = storage.get(internalKey) === '1'; applyChoice(); } });
   window.OnchainfinityAnalytics = Object.freeze({
-    version: '1.0.0', track, pageView, attachMedia, bookPages, setEnabled, setInternal,
+    version: '1.0.1', track, pageView, attachMedia, bookPages, setEnabled, setInternal,
     status: () => ({ project, mode, enabled: canSend(), initialized, internal, browserRefusal: browserRefusal(), conflictingTag, production })
   });
   new MutationObserver(pageView).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
